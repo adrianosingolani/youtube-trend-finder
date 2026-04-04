@@ -1,5 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi'
+import type { AppEnv } from '../app-env.js'
 import type { IngestTrendsService } from '../application/ingest-trends.service.js'
+import { logger } from '../logger.js'
 import { IngestRequestSchema } from '../schemas.js'
 import { runIngestAndRespond } from './ingest.js'
 
@@ -87,12 +89,19 @@ export const ingestOpenApiRoute = createRoute({
 })
 
 export function registerIngestOpenApiRoute(
-  app: OpenAPIHono,
+  app: OpenAPIHono<AppEnv>,
   ingestService: IngestTrendsService,
 ): void {
   app.openapi(ingestOpenApiRoute, async (c) => {
+    const reqId = c.get('reqId')
+    const log = logger.child({ reqId })
+
     const apiKey = c.req.header('X-API-Key')
     if (apiKey !== process.env.API_KEY) {
+      log.warn(
+        { headerPresent: Boolean(apiKey !== undefined && apiKey !== '') },
+        'ingest_auth_failed',
+      )
       return c.json(
         {
           error:
@@ -102,6 +111,6 @@ export function registerIngestOpenApiRoute(
       )
     }
     const payload = c.req.valid('json')
-    return runIngestAndRespond(c, ingestService, payload)
+    return runIngestAndRespond(c, ingestService, payload, log)
   })
 }

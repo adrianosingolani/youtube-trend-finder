@@ -23,4 +23,23 @@ describe('OpenAPI', () => {
     const html = await res.text()
     expect(html).toContain('scalar')
   })
+
+  it('sets X-Request-ID on responses and echoes client-provided value', async () => {
+    const app = createApp()
+    const res = await app.request('/', {
+      method: 'GET',
+      headers: { 'X-Request-ID': 'client-req-99' },
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-request-id')).toBe('client-req-99')
+  })
+
+  it('generates X-Request-ID when the client omits it', async () => {
+    const app = createApp()
+    const res = await app.request('/', { method: 'GET' })
+    expect(res.status).toBe(200)
+    const id = res.headers.get('x-request-id')
+    expect(id).toBeTruthy()
+    expect(id!.length).toBeGreaterThan(8)
+  })
 })

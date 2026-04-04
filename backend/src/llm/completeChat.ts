@@ -60,10 +60,16 @@ export async function completeChatWithRouting(params: {
 
   params.logger.info({ complexity, startIndex, chainLength: chain.length }, 'llm_routing')
 
-  return executeWithFallback({
+  const started = Date.now()
+  const text = await executeWithFallback({
     chain,
     startIndex,
     logger: params.logger,
     run: (entry) => completeOne(entry, params.systemPrompt, params.userContent, timeoutMs),
   })
+  params.logger.info(
+    { complexity, startIndex, chainLength: chain.length, durationMs: Date.now() - started },
+    'llm_chain_complete',
+  )
+  return text
 }

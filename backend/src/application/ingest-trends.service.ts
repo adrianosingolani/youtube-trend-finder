@@ -20,10 +20,19 @@ export class IngestTrendsService {
     },
   ) {}
 
-  async run(payload: z.infer<typeof IngestRequestSchema>): Promise<IngestRunResult> {
-    const { logger, llm, repository } = this.deps
+  async run(
+    payload: z.infer<typeof IngestRequestSchema>,
+    options?: { logger?: Logger },
+  ): Promise<IngestRunResult> {
+    const { llm, repository } = this.deps
+    const logger = options?.logger ?? this.deps.logger
 
+    const inputVideoCount = payload.videos.length
     let { videos, discarded } = VideoIngest.sampleTopByViewCount(payload.videos)
+    logger.info(
+      { inputVideoCount, analyzedVideoCount: videos.length, discarded },
+      'ingest_started',
+    )
     if (discarded > 0) {
       logger.warn({ discarded }, 'ingest_sampled_top_50_by_view_count')
     }

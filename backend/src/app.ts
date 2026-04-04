@@ -1,15 +1,18 @@
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
+import type { AppEnv } from './app-env.js'
 import { createIngestTrendsService, createListTrendReportsService } from './composition.js'
 import { logger } from './logger.js'
+import { requestContextMiddleware } from './middleware/request-context.js'
 import { registerIngestOpenApiRoute } from './routes/ingest-openapi.js'
 import { registerTrendsOpenApiRoute } from './routes/trends-openapi.js'
 
-export function createApp(): OpenAPIHono {
-  const app = new OpenAPIHono({
+export function createApp(): OpenAPIHono<AppEnv> {
+  const app = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
       if (!result.success) {
-        logger.error({ err: result.error }, 'request_validation_failed')
+        const reqId = c.get('reqId')
+        logger.child({ reqId }).error({ err: result.error }, 'request_validation_failed')
         const message =
           result.target === 'query'
             ? 'Invalid query parameters. Use limit (1–100, default 7) and offset (≥ 0).'
@@ -18,6 +21,8 @@ export function createApp(): OpenAPIHono {
       }
     },
   })
+
+  app.use('*', requestContextMiddleware)
 
   app.openAPIRegistry.registerComponent('securitySchemes', 'ApiKey', {
     type: 'apiKey',
