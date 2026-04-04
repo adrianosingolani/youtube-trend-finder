@@ -62,7 +62,7 @@ Work in **one slice at a time** end-to-end before starting the next. This keeps 
 
 ## Integration & deployment
 
-- [ ] 9. **n8n** — manual ingest test workflow; daily cron + YouTube → Hono.
+- [x] 9. **n8n** — manual ingest test workflow; daily cron + YouTube → Hono.
 
 - [x] 10. **CI (minimal)**  
   - [x] GitHub Actions: Postgres service, `prisma migrate deploy`, `prisma generate`, backend `tsc` build + Vitest; frontend build + Vitest.

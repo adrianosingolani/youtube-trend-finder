@@ -1,0 +1,305 @@
+{
+  "name": "YouTube Trend Finder — daily YouTube → ingest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 2 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d4e5f6a7-b8c9-4d4e-1f2a-3b4c5d6e7f8a",
+      "name": "Daily 02:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e5f6a7b8-c9d0-4e5f-2a3b-4c5d6e7f8a9b",
+              "name": "publishedAfter",
+              "value": "={{ $now.minus({ hours: 24 }).toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6f7a8b9-d0e1-4f6a-3b4c-5d6e7f8a9b0c",
+      "name": "Window start (24h)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "snippet" },
+            { "name": "type", "value": "video" },
+            { "name": "order", "value": "date" },
+            { "name": "maxResults", "value": "25" },
+            {
+              "name": "publishedAfter",
+              "value": "={{ $json.publishedAfter }}"
+            },
+            {
+              "name": "key",
+              "value": "={{ $env.YOUTUBE_DATA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f7a8b9c0-e1f2-4a7b-4c5d-6e7f8a9b0c1d",
+      "name": "YouTube search (recent)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst items = Array.isArray(data.items) ? data.items : [];\nif (items.length === 0) {\n  return [{ json: { videoIds: '' } }];\n}\nconst ids = items\n  .map((i) => i.id?.videoId)\n  .filter((id) => typeof id === 'string' && id.length > 0)\n  .join(',');\nreturn [{ json: { videoIds: ids } }];\n"
+      },
+      "id": "a8b9c0d1-f2a3-4b8c-5d6e-7f8a9b0c1d2e",
+      "name": "Collect video IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b9c0d1e2-a3b4-4c9d-6e7f-8a9b0c1d2e3f",
+              "leftValue": "={{ $json.videoIds }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c0d1e2f3-b4c5-4d0e-7f8a-9b0c1d2e3f4a",
+      "name": "Has candidates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "part", "value": "snippet,statistics" },
+            { "name": "id", "value": "={{ $json.videoIds }}" },
+            {
+              "name": "key",
+              "value": "={{ $env.YOUTUBE_DATA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1e2f3a4-c5d6-4e1f-8a9b-0c1d2e3f4a5b",
+      "name": "YouTube videos (stats)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, -80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst items = Array.isArray(data.items) ? data.items : [];\nconst videos = items.map((item) => ({\n  videoId: item.id,\n  channelId: item.snippet.channelId,\n  channelTitle: item.snippet.channelTitle,\n  title: item.snippet.title,\n  description: item.snippet.description ?? '',\n  publishedAt: item.snippet.publishedAt,\n  viewCount: parseInt(item.statistics?.viewCount ?? '0', 10)\n}));\nreturn [{ json: { videos } }];\n"
+      },
+      "id": "e2f3a4b5-d6e7-4f2a-9b0c-1d2e3f4a5b6c",
+      "name": "Map to ingest shape",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, -80]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f3a4b5c6-e7f8-4a3b-0c1d-2e3f4a5b6c7d",
+              "leftValue": "={{ $json.videos.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4b5c6d7-f8a9-4b4c-1d2e-3f4a5b6c7d8e",
+      "name": "Non-empty batch?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, -80]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.HONO_BASE_URL || 'http://localhost:3000').replace(/\\/$/, '') + '/api/v1/ingest' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.HONO_INGEST_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "b5c6d7e8-a9b0-4c5d-2e3f-4a5b6c7d8e9f",
+      "name": "POST /api/v1/ingest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, -160]
+    }
+  ],
+  "connections": {
+    "Daily 02:00 UTC": {
+      "main": [
+        [
+          {
+            "node": "Window start (24h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window start (24h)": {
+      "main": [
+        [
+          {
+            "node": "YouTube search (recent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube search (recent)": {
+      "main": [
+        [
+          {
+            "node": "Collect video IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect video IDs": {
+      "main": [
+        [
+          {
+            "node": "Has candidates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has candidates?": {
+      "main": [
+        [
+          {
+            "node": "YouTube videos (stats)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "YouTube videos (stats)": {
+      "main": [
+        [
+          {
+            "node": "Map to ingest shape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map to ingest shape": {
+      "main": [
+        [
+          {
+            "node": "Non-empty batch?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Non-empty batch?": {
+      "main": [
+        [
+          {
+            "node": "POST /api/v1/ingest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
